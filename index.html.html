@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Inventário Industrial</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --bg: #1E2235;
+            --panel: #252A40;
+            --panel-light: #2D3350;
+            --blue: #0078D4;
+            --green: #00C389;
+            --orange: #FF8C42;
+            --red: #E8445A;
+            --yellow: #F5C542;
+            --text: #EAEDF5;
+            --text-muted: #7B82A0;
+            --border: #353B5A;
+            --purple: #9B59B6;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', Arial, sans-serif; padding-bottom: 50px; }
+
+        /* Header */
+        .header { background: var(--panel); padding: 15px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .icon-box { background: var(--blue); border-radius: 8px; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        .title h1 { font-size: 18px; font-weight: 700; }
+        .title p { font-size: 11px; color: var(--text-muted); }
+        .actions-top { display: flex; gap: 10px; }
+        
+        /* Botões */
+        .btn-action { background: var(--blue); color: white; border: none; padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.2s; }
+        .btn-action:hover { background: #0066b3; }
+        .btn-template { background: var(--purple); }
+        .btn-template:hover { background: #8e44ad; }
+        .btn-export { background: var(--panel-light); border: 1px solid var(--border); color: var(--text); }
+        .btn-html { background: #27ae60; }
+        .btn-html:hover { background: #219a52; }
+        .btn-danger { background: var(--red); }
+        .btn-danger:hover { background: #c0392b; }
+
+        .wrapper { padding: 20px 24px; max-width: 1700px; margin: 0 auto; }
+        
+        /* Grid Superior (Upload e Filtros) */
+        .control-grid { display: grid; grid-template-columns: 1.2fr 3fr; gap: 16px; margin-bottom: 20px; }
+        @media(max-width: 1024px) { .control-grid { grid-template-columns: 1fr; } }
+
+        .upload-box-wrapper { display: flex; flex-direction: column; gap: 10px; }
+        .upload-section { background: var(--panel); border: 2px dashed var(--border); border-radius: 10px; padding: 20px; text-align: center; cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center; flex-grow: 1; transition: border-color 0.2s; }
+        .upload-section:hover { border-color: var(--blue); }
+        .upload-section p { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+        #fileInput { display: none; }
+
+        /* Painel de Filtros Avançados */
+        .filters-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 15px; }
+        .filters-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+        .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .filter-group label { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+        .filter-group input, .filter-group select { background: var(--panel-light); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 12px; outline: none; }
+        .filter-group input:focus { border-color: var(--blue); }
+        
+        .abc-btns { display: flex; gap: 4px; }
+        .abc-btn { background: var(--panel-light); border: 1px solid var(--border); color: var(--text-muted); padding: 6px; border-radius: 6px; font-size: 11px; cursor: pointer; flex: 1; font-weight: 600; }
+        .abc-btn.active { background: var(--blue); color: white; border-color: var(--blue); }
+
+        /* KPIs */
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .kpi-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; border-left: 4px solid var(--blue); position: relative; }
+        .kpi-card .icon { position: absolute; top: 12px; right: 14px; font-size: 20px; opacity: 0.15; }
+        .kpi-card .label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
+        .kpi-card .value { font-size: 24px; font-weight: 700; }
+        .kpi-card .sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+        /* Layout de Gráficos */
+        .section-title { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .section-title::before { content: ''; width: 3px; height: 14px; background: var(--blue); border-radius: 2px; }
+        
+        .row-top { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+        .row-bottom { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; }
+        @media(max-width: 1100px) { .row-top, .row-bottom { grid-template-columns: 1fr; } }
+
+        .chart-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; position: relative; }
+        .chart-container { position: relative; width: 100%; height: 200px; margin: auto; }
+        .gauge-center { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); text-align: center; }
+
+        /* Tabela Avançada */
+        .table-responsive { overflow-x: auto; width: 100%; max-height: 290px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+        th { padding: 10px; color: var(--text-muted); font-weight: 700; border-bottom: 2px solid var(--blue); position: sticky; top: 0; background: var(--panel); z-index: 10; }
+        td { padding: 9px 10px; border-bottom: 1px solid var(--border); cursor: pointer; }
+        tr:hover { background: var(--panel-light) !important; }
+        tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+        .badge-table { padding: 2px 6px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; }
+
+        /* Modal de Edição */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-content { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; width: 90%; max-width: 500px; padding: 20px; }
+        .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 15px 0; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px; }
+
+        @media print {
+            .header, .control-grid, .btn-action, .modal { display: none !important; }
+            body { background: white; color: black; }
+            .chart-panel, .kpi-card { background: #f5f5f5 !important; border: 1px solid #ccc !important; color: black !important; page-break-inside: avoid; }
+            .value, .label, .section-title, td { color: black !important; }
+            .row-top, .row-bottom { grid-template-columns: 1fr !important; }
+            .table-responsive { max-height: none !important; overflow: visible !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="brand">
+            <div class="icon-box">📦</div>
+            <div class="title">
+                <h1>WMS & Inventário Corporativo</h1>
+                <p>Controle de Acuracidade · Filtros por Endereçamento · Edição Direta</p>
+            </div>
+        </div>
+        <div class="actions-top">
+            <button class="btn-action btn-html" onclick="exportarDashboardHTML()">📊 Exportar Gráficos HTML</button>
+            <button class="btn-action btn-template" onclick="exportarModelo()">📄 Baixar Planilha Modelo</button>
+            <button class="btn-action btn-export" onclick="window.print()">📥 Exportar PDF</button>
+        </div>
+    </div>
+
+    <div class="wrapper">
+        
+        <div class="control-grid">
+            <div class="upload-box-wrapper">
+                <div class="upload-section" onclick="document.getElementById('fileInput').click()">
+                    <span style="font-size: 24px;">📁</span>
+                    <h4 style="margin-top:5px;">Importar Inventário</h4>
+                    <p>Clique ou arraste arquivo Excel</p>
+                    <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" onchange="processarPlanilha(event)">
+                </div>
+                <button class="btn-action btn-danger" onclick="limparBancoDados()" style="justify-content: center; font-size:11px; padding: 6px;">🗑️ Limpar Todos os Dados</button>
+            </div>
+
+            <div class="filters-panel">
+                <div class="section-title">Filtros Dinâmicos Avançados</div>
+                <div class="filters-row">
+                    <div class="filter-group">
+                        <label>Buscar Produto</label>
+                        <input type="text" id="filterProduto" placeholder="Cód. ou Descrição" oninput="filtrarDados()">
+                    </div>
+                    <div class="filter-group">
+                        <label>Localização (Setor)</label>
+                        <input type="text" id="filterSetor" placeholder="Ex: A-01" oninput="filtrarDados()">
+                    </div>
+                    <div class="filter-group">
+                        <label>Rua / Nível / Lado</label>
+                        <div style="display:flex; gap:2px;">
+                            <input type="text" id="filterRua" placeholder="Rua" style="width:33%" oninput="filtrarDados()">
+                            <input type="text" id="filterNivel" placeholder="Nív" style="width:33%" oninput="filtrarDados()">
+                            <input type="text" id="filterLado" placeholder="Lad" style="width:33%" oninput="filtrarDados()">
+                        </div>
+                    </div>
+                    <div class="filter-group">
+                        <label>Cliente (Filtro)</label>
+                        <select id="filterCliente" onchange="filtrarDados()">
+                            <option value="">Todos os Clientes</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>Qtd Mínima (Físico)</label>
+                        <input type="number" id="filterQtd" placeholder="0" oninput="filtrarDados()">
+                    </div>
+                    <div class="filter-group">
+                        <label>Curva ABC</label>
+                        <div class="abc-btns">
+                            <button class="abc-btn active" id="btnABCTodas" onclick="setFiltroCurva('Todas')">Tds</button>
+                            <button class="abc-btn" id="btnABCA" onclick="setFiltroCurva('A')">A</button>
+                            <button class="abc-btn" id="btnABCB" onclick="setFiltroCurva('B')">B</button>
+                            <button class="abc-btn" id="btnABCC" onclick="setFiltroCurva('C')">C</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card" style="border-left-color: var(--green);">
+                <div class="icon">🎯</div>
+                <div class="label">Acuracidade do Lote</div>
+                <div class="value" id="kpiAcuracidade" style="color: var(--green)">0,0%</div>
+                <div class="sub" id="kpiMetaStatus">Meta: 98%</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--blue);">
+                <div class="icon">📦</div>
+                <div class="label">Total SKUs Filtrados</div>
+                <div class="value" id="kpiTotalItens" style="color: var(--blue)">0</div>
+                <div class="sub" id="lblTotalBanco">Carregados no sistema</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--green);">
+                <div class="icon">✅</div>
+                <div class="label">Itens 100% Corretos</div>
+                <div class="value" id="kpiItensCorretos" style="color: var(--green)">0</div>
+                <div class="sub">Divergência zero</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--orange);">
+                <div class="icon">⚠️</div>
+                <div class="label">Divergências Encontradas</div>
+                <div class="value" id="kpiDivergencias" style="color: var(--orange)">0</div>
+                <div class="sub">Necessitam conferência</div>
+            </div>
+        </div>
+
+        <div class="row-top">
+            <div class="chart-panel">
+                <div class="section-title">Evolução Referencial de Acuracidade</div>
+                <div class="chart-container"><canvas id="chartEvolucao"></canvas></div>
+            </div>
+            <div class="chart-panel">
+                <div class="section-title">Indicador Geral</div>
+                <div class="chart-container"><canvas id="chartGauge"></canvas></div>
+                <div class="gauge-center">
+                    <div id="gaugeValue" style="font-size: 24px; font-weight: 800; color: var(--green);">0%</div>
+                    <div style="font-size: 10px; color: var(--text-muted)">Meta WMS: 98%</div>
+                </div>
+            </div>
+            <div class="chart-panel">
+                <div class="section-title">Volumetria por Curva</div>
+                <div class="chart-container"><canvas id="chartABC"></canvas></div>
+            </div>
+        </div>
+
+        <div class="row-bottom">
+            <div class="chart-panel">
+                <div class="section-title">Erros Críticos por Setor/Área</div>
+                <div class="chart-container"><canvas id="chartSetores"></canvas></div>
+            </div>
+            <div class="chart-panel">
+                <div class="section-title" style="justify-content: space-between;">
+                    <span>Detalhamento dos Itens (Clique em uma linha para EDITAR)</span>
+                    <span id="lblContagemTabela" style="font-size:10px; font-weight:normal;"></span>
+                </div>
+                <div class="table-responsive">
+                    <table id="tabelaItens">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Descrição</th>
+                                <th>Cliente</th>
+                                <th>Endereço (R/N/L)</th>
+                                <th>Sistema</th>
+                                <th>Físico</th>
+                                <th>Dif.</th>
+                                <th>Curva</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="modalEdicao">
+        <div class="modal-content">
+            <h3 class="section-title" id="modalTitulo">Editar SKU do Inventário</h3>
+            <input type="hidden" id="editIndex">
+            <div class="modal-grid">
+                <div class="filter-group"><label>Código</label><input type="text" id="editCodigo" disabled></div>
+                <div class="filter-group"><label>Descrição</label><input type="text" id="editDescricao"></div>
+                <div class="filter-group"><label>Cliente (Opcional)</label><input type="text" id="editCliente" placeholder="Ex: Cliente ABC"></div>
+                <div class="filter-group"><label>Setor / Área</label><input type="text" id="editSetor"></div>
+                <div class="filter-group"><label>Rua</label><input type="text" id="editRua"></div>
+                <div class="filter-group"><label>Nível</label><input type="text" id="editNivel"></div>
+                <div class="filter-group"><label>Lado</label><input type="text" id="editLado"></div>
+                <div class="filter-group">
+                    <label>Curva ABC</label>
+                    <select id="editCurva">
+                        <option value="A">Curva A</option>
+                        <option value="B">Curva B</option>
+                        <option value="C">Curva C</option>
+                    </select>
+                </div>
+                <div class="filter-group"><label>Qtd Sistema</label><input type="number" id="editSistema"></div>
+                <div class="filter-group"><label>Qtd Físico (Contagem)</label><input type="number" id="editFisico"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-action btn-export" onclick="fecharModal()" style="background:transparent;">Cancelar</button>
+                <button class="btn-action" onclick="salvarEdicao()">Salvar Alterações</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Banco de dados expandido com mais itens padronizados e clientes opcionais
+        const dadosIniciais = [
+            { codigo: "P001", descricao: "Papel A4 Resma", sistema: 50, fisico: 50, curva: "A", setor: "ALMOX", rua: "05", nivel: "02", lado: "E", cliente: "Distribuidora Alfa" },
+            { codigo: "P002", descricao: "Caneta Azul cx50", sistema: 30, fisico: 28, curva: "A", setor: "ALMOX", rua: "05", nivel: "01", lado: "D", cliente: "Distribuidora Alfa" },
+            { codigo: "P003", descricao: "Envelope A4 cx", sistema: 20, fisico: 20, curva: "C", setor: "ALMOX", rua: "12", nivel: "04", lado: "E", cliente: "Papelaria Central" },
+            { codigo: "P004", descricao: "Grampeador Metal", sistema: 10, fisico: 10, curva: "B", setor: "EXPED", rua: "02", nivel: "01", lado: "D", cliente: "" },
+            { codigo: "P005", descricao: "Pasta Arquivo Az", sistema: 40, fisico: 39, curva: "A", setor: "PALET", rua: "08", nivel: "03", lado: "E", cliente: "Lojas Americanas" },
+            { codigo: "P006", descricao: "Fita Adesiva Larga", sistema: 60, fisico: 60, curva: "B", setor: "EXPED", rua: "09", nivel: "02", lado: "D", cliente: "" },
+            { codigo: "P007", descricao: "Etiqueta Adesiva", sistema: 15, fisico: 14, curva: "B", setor: "RECEB", rua: "01", nivel: "01", lado: "G", cliente: "Log Tech" },
+            { codigo: "P008", descricao: "Caneta Vermelha", sistema: 35, fisico: 34, curva: "A", setor: "RECEB", rua: "01", nivel: "01", lado: "G", cliente: "Distribuidora Alfa" },
+            { codigo: "M010", descricao: "Bobina Filme Stretch 50cm", sistema: 120, fisico: 115, curva: "A", setor: "PALET", rua: "14", nivel: "05", lado: "E", cliente: "Log Tech" },
+            { codigo: "M011", descricao: "Palete de Madeira PBR", sistema: 450, fisico: 450, curva: "B", setor: "PATIO", rua: "01", nivel: "01", lado: "U", cliente: "Geral" },
+            { codigo: "E020", descricao: "Notebook i5 16GB", sistema: 8, fisico: 8, curva: "A", setor: "TI-SEC", rua: "A-1", nivel: "02", lado: "A", cliente: "Corporate Inc" },
+            { codigo: "E021", descricao: "Monitor 24 Polegadas", sistema: 15, fisico: 14, curva: "A", setor: "TI-SEC", rua: "A-1", nivel: "03", lado: "B", cliente: "Corporate Inc" },
+            { codigo: "E022", descricao: "Teclado USB Padrão", sistema: 45, fisico: 48, curva: "C", setor: "TI-SEC", rua: "A-2", nivel: "01", lado: "A", cliente: "" },
+            { codigo: "Q040", descricao: "Detergente Industrial 5L", sistema: 40, fisico: 40, curva: "C", setor: "QUIMI", rua: "Q1", nivel: "01", lado: "D", cliente: "Clean Pro" },
+            { codigo: "Q041", descricao: "Álcool Isopropílico 1L", sistema: 25, fisico: 22, curva: "B", setor: "QUIMI", rua: "Q1", nivel: "02", lado: "E", cliente: "Clean Pro" }
+        ];
+
+        let database = JSON.parse(localStorage.getItem('wms_dados')) || dadosIniciais;
+        let filtroCurvaGlobal = 'Todas';
+        let charts = {};
+
+        function exportarModelo() {
+            const modeloColunas = [
+                { Codigo: "P001", Descricao: "Item Exemplo A", Cliente: "Cliente ABC", Setor: "A-01", Rua: "01", Nivel: "03", Lado: "D", Sistema: 100, Fisico: 98, Curva: "A" },
+                { Codigo: "P002", Descricao: "Item Exemplo B", Cliente: "", Setor: "B-03", Rua: "04", Nivel: "01", Lado: "E", Sistema: 45, Fisico: 45, Curva: "B" }
+            ];
+            const ws = XLSX.utils.json_to_sheet(modeloColunas);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Modelo_Inventario");
+            XLSX.writeFile(wb, "Modelo_Planilha_Inventario.xlsx");
+        }
+
+        function limparBancoDados() {
+            if(confirm("Tem certeza que deseja apagar permanentemente todos os registros do sistema?")) {
+                database = [];
+                salvarEAtualizar();
+            }
+        }
+
+        // Função de Processamento Corrigida e Otimizada para evitar falhas de leitura
+        function processarPlanilha(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = evt.target.result;
+                    const workbook = XLSX.read(data, { type: 'binary', cellDates: true });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const ws = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+                    if(json.length === 0) {
+                        alert("A planilha carregada está vazia!");
+                        return;
+                    }
+
+                    // Mapeamento Inteligente: Remove espaços, acentos e caracteres especiais para casar cabeçalhos
+                    database = json.map((row, index) => {
+                        const getValor = (aliases) => {
+                            const keyEncontrada = Object.keys(row).find(k => {
+                                const formatada = k.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                                return aliases.includes(formatada);
+                            });
+                            return keyEncontrada !== undefined ? row[keyEncontrada] : "";
+                        };
+
+                        let sistemaVal = parseInt(getValor(['sistema', 'qtdsistema', 'logico', 'qtd_sistema', 'quantidadesistema'])) || 0;
+                        let fisicoVal = parseInt(getValor(['fisico', 'qtdfisico', 'contagem', 'qtd_fisico', 'quantidadefisico'])) || 0;
+                        let curvaVal = (getValor(['curva', 'abc', 'curvaabc']) || 'C').toString().toUpperCase().trim();
+
+                        return {
+                            codigo: (getValor(['codigo', 'cod', 'id', 'sku']) || `REGO_NX_${index}`).toString().trim(),
+                            descricao: getValor(['descricao', 'produto', 'item', 'nome']) || 'Sem Descrição',
+                            cliente: getValor(['cliente', 'empresa', 'dono', 'parceiro']).toString().trim(),
+                            setor: getValor(['setor', 'localizacao', 'area', 'deposito']) || 'Geral',
+                            rua: getValor(['rua', 'corredor']).toString().trim(),
+                            nivel: getValor(['nivel', 'andar', 'altura']).toString().trim(),
+                            lado: getValor(['lado', 'posicao']).toString().trim(),
+                            sistema: sistemaVal,
+                            fisico: fisicoVal,
+                            curva: ['A','B','C'].includes(curvaVal) ? curvaVal : 'C'
+                        };
+                    });
+
+                    salvarEAtualizar();
+                    alert(`Sucesso! ${database.length} registros foram importados.`);
+                } catch (err) {
+                    console.error(err);
+                    alert("Erro ao processar o arquivo. Verifique se o formato do Excel está correto.");
+                }
+            };
+            reader.readAsBinaryString(file);
+            e.target.value = ""; // Limpa campo de arquivo
+        }
+
+        function atualizarFiltroClientes() {
+            const select = document.getElementById('filterCliente');
+            const valorSelecionado = select.value;
+            
+            // Extrai clientes únicos
+            const clientes = [...new Set(database.map(item => item.cliente).filter(c => c !== ""))].sort();
+            
+            select.innerHTML = '<option value="">Todos os Clientes</option>';
+            clientes.forEach(cli => {
+                select.innerHTML += `<option value="${cli}">${cli}</option>`;
+            });
+            
+            select.value = valorSelecionado;
+        }
+
+        function setFiltroCurva(curva) {
+            document.querySelectorAll(".abc-btn").forEach(b => b.classList.remove("active"));
+            if(curva === 'Todas') document.getElementById('btnABCTodas').classList.add('active');
+            if(curva === 'A') document.getElementById('btnABCA').classList.add('active');
+            if(curva === 'B') document.getElementById('btnABCB').classList.add('active');
+            if(curva === 'C') document.getElementById('btnABCC').classList.add('active');
+            filtroCurvaGlobal = curva;
+            filtrarDados();
+        }
+
+        function filtrarDados() {
+            const pFiltro = document.getElementById('filterProduto').value.toLowerCase();
+            const sFiltro = document.getElementById('filterSetor').value.toLowerCase();
+            const rFiltro = document.getElementById('filterRua').value.toLowerCase();
+            const nFiltro = document.getElementById('filterNivel').value.toLowerCase();
+            const lFiltro = document.getElementById('filterLado').value.toLowerCase();
+            const cFiltro = document.getElementById('filterCliente').value.toLowerCase();
+            const qFiltro = parseInt(document.getElementById('filterQtd').value) || 0;
+
+            const dadosFiltrados = database.filter(item => {
+                if (filtroCurvaGlobal !== 'Todas' && item.curva !== filtroCurvaGlobal) return false;
+                if (pFiltro && !item.codigo.toLowerCase().includes(pFiltro) && !item.descricao.toLowerCase().includes(pFiltro)) return false;
+                if (sFiltro && !item.setor.toLowerCase().includes(sFiltro)) return false;
+                if (rFiltro && !item.rua.toLowerCase().includes(rFiltro)) return false;
+                if (nFiltro && !item.nivel.toLowerCase().includes(nFiltro)) return false;
+                if (lFiltro && !item.lado.toLowerCase().includes(lFiltro)) return false;
+                if (cFiltro && item.cliente.toLowerCase() !== cFiltro) return false;
+                if (item.fisico < qFiltro) return false;
+                return true;
+            });
+
+            calcularDashboard(dadosFiltrados);
+        }
+
+        function calcularDashboard(dados) {
+            const totalFiltrados = dados.length;
+            let corretos = 0, divergentes = 0;
+            let abcCounts = { A: 0, B: 0, C: 0 };
+            let setores = {};
+
+            dados.forEach(item => {
+                const dif = item.fisico - item.sistema;
+                if (dif === 0) corretos++; else divergentes++;
+                if (abcCounts[item.curva] !== undefined) abcCounts[item.curva]++;
+                
+                if (!setores[item.setor]) setores[item.setor] = { corretos: 0, divergentes: 0 };
+                if (dif === 0) setores[item.setor].corretos++; else setores[item.setor].divergentes++;
+            });
+
+            const acuracidade = totalFiltrados > 0 ? ((corretos / totalFiltrados) * 100).toFixed(1) : "0.0";
+
+            document.getElementById('kpiAcuracidade').innerText = acuracidade + "%";
+            document.getElementById('kpiTotalItens').innerText = totalFiltrados;
+            document.getElementById('kpiItensCorretos').innerText = corretos;
+            document.getElementById('kpiDivergencias').innerText = divergentes;
+            document.getElementById('gaugeValue').innerText = acuracidade + "%";
+            document.getElementById('lblTotalBanco').innerText = `Total Geral Base: ${database.length} SKUs`;
+
+            const metaStatus = document.getElementById('kpiMetaStatus');
+            metaStatus.innerText = acuracidade >= 98 ? "Meta: 98% · ✅ Atingida" : "Meta: 98% · ❌ Crítico";
+            metaStatus.style.color = acuracidade >= 98 ? "var(--green)" : "var(--red)";
+
+            atualizarTabela(dados);
+            renderizarGraficos(acuracidade, abcCounts, setores);
+        }
+
+        function atualizarTabela(dados) {
+            const tbody = document.querySelector("#tabelaItens tbody");
+            tbody.innerHTML = "";
+            document.getElementById('lblContagemTabela').innerText = `Mostrando ${dados.length} SKUs`;
+
+            dados.forEach(item => {
+                const dif = item.fisico - item.sistema;
+                const indexNoBanco = database.findIndex(d => d.codigo === item.codigo);
+                
+                let cColor = 'var(--green)';
+                if(item.curva === 'A') cColor = 'var(--red)';
+                if(item.curva === 'B') cColor = 'var(--yellow)';
+
+                const r = `<tr onclick="abrirModal(${indexNoBanco})">
+                    <td style="color:var(--blue); font-weight:700;">${item.codigo}</td>
+                    <td>${item.descricao}</td>
+                    <td style="color:var(--text-muted);">${item.cliente || '<i>Nenhum</i>'}</td>
+                    <td><b>R${item.rua || '-'}</b> · N${item.nivel || '-'} · L${item.lado || '-'} <small style="color:var(--text-muted)">(${item.setor})</small></td>
+                    <td>${item.sistema}</td>
+                    <td>${item.fisico}</td>
+                    <td><span class="badge-table" style="background:${dif==0?'rgba(0,195,137,0.1)':'rgba(232,68,90,0.1)'}; color:${dif==0?'var(--green)':'var(--red)'}; border:1px solid">${dif === 0 ? '✓ 0' : dif}</span></td>
+                    <td><span class="badge-table" style="background:${cColor}22; color:${cColor}">${item.curva}</span></td>
+                </tr>`;
+                tbody.innerHTML += r;
+            });
+        }
+
+        function abrirModal(index) {
+            const item = database[index];
+            document.getElementById('editIndex').value = index;
+            document.getElementById('editCodigo').value = item.codigo;
+            document.getElementById('editDescricao').value = item.descricao;
+            document.getElementById('editCliente').value = item.cliente;
+            document.getElementById('editSetor').value = item.setor;
+            document.getElementById('editRua').value = item.rua;
+            document.getElementById('editNivel').value = item.nivel;
+            document.getElementById('editLado').value = item.lado;
+            document.getElementById('editCurva').value = item.curva;
+            document.getElementById('editSistema').value = item.sistema;
+            document.getElementById('editFisico').value = item.fisico;
+            document.getElementById('modalEdicao').style.display = 'flex';
+        }
+
+        function fecharModal() { document.getElementById('modalEdicao').style.display = 'none'; }
+
+        function salvarEdicao() {
+            const idx = document.getElementById('editIndex').value;
+            database[idx] = {
+                codigo: document.getElementById('editCodigo').value,
+                descricao: document.getElementById('editDescricao').value,
+                cliente: document.getElementById('editCliente').value.trim(),
+                setor: document.getElementById('editSetor').value,
+                rua: document.getElementById('editRua').value,
+                nivel: document.getElementById('editNivel').value,
+                lado: document.getElementById('editLado').value,
+                curva: document.getElementById('editCurva').value,
+                sistema: parseInt(document.getElementById('editSistema').value) || 0,
+                fisico: parseInt(document.getElementById('editFisico').value) || 0
+            };
+            fecharModal();
+            salvarEAtualizar();
+        }
+
+        function salvarEAtualizar() {
+            localStorage.setItem('wms_dados', JSON.stringify(database));
+            atualizarFiltroClientes();
+            filtrarDados();
+        }
+
+        function renderizarGraficos(acuracidade, abc, setores) {
+            const cOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#7B82A0', font: { size: 10 } } } } };
+
+            if(charts.evolucao) charts.evolucao.destroy();
+            charts.evolucao = new Chart(document.getElementById('chartEvolucao'), {
+                type: 'line',
+                data: {
+                    labels: ['Jan', 'Mar', 'Atual (Filtro)'],
+                    datasets: [
+                        { label: 'Acuracidade %', data: [94, 96.5, parseFloat(acuracidade)], borderColor: '#0078D4', backgroundColor: 'rgba(0,120,212,0.05)', fill: true, tension: 0.2 },
+                        { label: 'Meta', data: [98, 98, 98], borderColor: '#FF8C42', borderDash: [4,4], pointRadius: 0 }
+                    ]
+                },
+                options: cOptions
+            });
+
+            if(charts.gauge) charts.gauge.destroy();
+            charts.gauge = new Chart(document.getElementById('chartGauge'), {
+                type: 'doughnut',
+                data: { datasets: [{ data: [parseFloat(acuracidade), Math.max(0, 100-acuracidade)], backgroundColor: ['#00C389', '#2D3350'], borderWidth: 0 }] },
+                options: { rotation: 270, circumference: 180, cutout: '82%', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+
+            if(charts.abc) charts.abc.destroy();
+            charts.abc = new Chart(document.getElementById('chartABC'), {
+                type: 'pie',
+                data: { labels: ['A', 'B', 'C'], datasets: [{ data: [abc.A, abc.B, abc.C], backgroundColor: ['#E8445A', '#F5C542', '#00C389'], borderWidth:0 }] },
+                options: cOptions
+            });
+
+            const labelsSetor = Object.keys(setores);
+            if(charts.setores) charts.setores.destroy();
+            charts.setores = new Chart(document.getElementById('chartSetores'), {
+                type: 'bar',
+                data: {
+                    labels: labelsSetor,
+                    datasets: [
+                        { label: 'Corretos', data: labelsSetor.map(s => setores[s].corretos), backgroundColor: '#00C389' },
+                        { label: 'Divergentes', data: labelsSetor.map(s => setores[s].divergentes), backgroundColor: '#E8445A' }
+                    ]
+                },
+                options: { ...cOptions, indexAxis: 'y', scales: { x: { stacked: true }, y: { stacked: true } } }
+            });
+        }
+
+        function exportarDashboardHTML() {
+            const canvasEvolucao = document.getElementById('chartEvolucao').toDataURL("image/png");
+            const canvasGauge = document.getElementById('chartGauge').toDataURL("image/png");
+            const canvasABC = document.getElementById('chartABC').toDataURL("image/png");
+            const canvasSetores = document.getElementById('chartSetores').toDataURL("image/png");
+
+            const kpiAcu = document.getElementById('kpiAcuracidade').innerText;
+            const kpiTot = document.getElementById('kpiTotalItens').innerText;
+            const kpiCor = document.getElementById('kpiItensCorretos').innerText;
+            const kpiDiv = document.getElementById('kpiDivergencias').innerText;
+            const gValue = document.getElementById('gaugeValue').innerText;
+
+            let tabelaLinhasHtml = "";
+            document.querySelectorAll("#tabelaItens tbody tr").forEach(tr => {
+                tabelaLinhasHtml += `<tr>${tr.innerHTML}</tr>`;
+            });
+
+            const htmlExportavel = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="UTF-8">
+                <title>Relatório Compilado - Inventário</title>
+                <style>
+                    body { background: #1E2235; color: #EAEDF5; font-family: sans-serif; padding: 24px; }
+                    .header { border-bottom: 2px solid #0078D4; padding-bottom: 12px; margin-bottom: 20px; }
+                    .kpi-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 25px; }
+                    .kpi-card { background: #252A40; border-radius: 8px; padding: 15px; text-align: center; border: 1px solid #353B5A; }
+                    .kpi-card h3 { font-size: 11px; text-transform: uppercase; color: #7B82A0; margin-bottom: 5px; }
+                    .kpi-card p { font-size: 24px; font-weight: bold; color: #00C389; margin: 0; }
+                    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+                    .chart-box { background: #252A40; border-radius: 8px; padding: 15px; text-align: center; border: 1px solid #353B5A; }
+                    .chart-box h4 { margin-top:0; color: #7B82A0; font-size:12px; text-transform: uppercase; margin-bottom: 10px; text-align:left;}
+                    .chart-img { max-width: 100%; height: auto; border-radius: 4px; max-height: 200px; object-fit: contain; }
+                    table { width: 100%; border-collapse: collapse; background: #252A40; font-size: 12px; border-radius: 6px; overflow: hidden; }
+                    th { background: #0078D4; padding: 10px; text-align:left; color: white; }
+                    td { padding: 8px 10px; border-bottom: 1px solid #353B5A; color: #EAEDF5; }
+                    .badge-table { padding: 2px 6px; border-radius: 10px; font-weight: bold; font-size: 10px; }
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <h2>Relatório Gerencial de Inventário Estático</h2>
+                    <p>Exportado em: ${new Date().toLocaleString('pt-BR')}</p>
+                </div>
+                <div class="kpi-container">
+                    <div class="kpi-card"><h3>Acuracidade</h3><p style="color:#00C389">${kpiAcu}</p></div>
+                    <div class="kpi-card"><h3>SKUs Filtrados</h3><p style="color:#0078D4">${kpiTot}</p></div>
+                    <div class="kpi-card"><h3>Corretos</h3><p style="color:#00C389">${kpiCor}</p></div>
+                    <div class="kpi-card"><h3>Divergentes</h3><p style="color:#FF8C42">${kpiDiv}</p></div>
+                </div>
+                <div class="charts-grid">
+                    <div class="chart-box"><h4>Evolução</h4><img class="chart-img" src="${canvasEvolucao}"></div>
+                    <div class="chart-box"><h4>Indicador Geral (${gValue})</h4><img class="chart-img" src="${canvasGauge}"></div>
+                    <div class="chart-box"><h4>Volumetria ABC</h4><img class="chart-img" src="${canvasABC}"></div>
+                    <div class="chart-box"><h4>Erros por Setor</h4><img class="chart-img" src="${canvasSetores}"></div>
+                </div>
+                <h4>Detalhamento Analítico</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código</th><th>Descrição</th><th>Cliente</th><th>Endereço</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Curva</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${tabelaLinhasHtml}
+                    </tbody>
+                </table>
+            </body>
+            </html>`;
+
+            const blob = new Blob([htmlExportavel], { type: "text/html" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `Relatorio_Graficos_Inventario_${new Date().toISOString().slice(0,10)}.html`;
+            link.click();
+        }
+
+        window.onload = function() {
+            atualizarFiltroClientes();
+            filtrarDados();
+        };
+    </script>
+</body>
+</html>
